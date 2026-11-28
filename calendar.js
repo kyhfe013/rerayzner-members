@@ -7,12 +7,9 @@ const types = {
 };
 const typeByName = Object.fromEntries(Object.entries(types).map(([key, value]) => [value.name, key]));
 const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
-const nowParts = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric', day: 'numeric'
-}).formatToParts(new Date());
-const part = key => Number(nowParts.find(p => p.type === key).value);
-const base = new Date(part('year'), part('month') - 1, 1);
-const today = { year: part('year'), month: part('month') - 1, day: part('day') };
+let base;
+const today = {};
+let calendarDisplayTimer;
 function normalizeCalendarEvents(records) {
   if (!Array.isArray(records) || records.length > 10000) throw new Error('予定の件数を確認してください。');
   return records.map(record => {
@@ -56,6 +53,27 @@ function eventHasEnded(event, now = new Date()) {
   return event.date < new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(now);
 }
 
+function calendarStartMonth(events, now = new Date()) {
+  const parts = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(now).split('-').map(Number);
+  const month = String(parts[0]) + '-' + String(parts[1]).padStart(2, '0');
+  const pending = events.some(event => event.date.startsWith(month + '-') && !eventHasEnded(event, now));
+  return new Date(parts[0], parts[1] - 1 + (pending ? 0 : 1), 1);
+}
+
+// 予定の再取得はせず、終了時刻と日本時間の日付変更で表示だけを更新する。
+function scheduleCalendarDisplayRefresh(events, now) {
+  clearTimeout(calendarDisplayTimer);
+  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(now);
+  let next = Date.parse(date + 'T00:00:00+09:00') + 24 * 60 * 60 * 1000;
+  events.forEach(event => {
+    const end = event.time.match(/[〜～~\-–—]\s*(\d{1,2}):(\d{2})$/);
+    if (!end) return;
+    const time = Date.parse(event.date + 'T' + end[1].padStart(2, '0') + ':' + end[2] + ':00+09:00');
+    if (time > now.getTime()) next = Math.min(next, time);
+  });
+  calendarDisplayTimer = setTimeout(render, Math.max(1, next - now.getTime()));
+}
+
 function setEventColors(node, event) {
   if (eventHasEnded(event)) {
     node.classList.add('event-ended');
@@ -91,7 +109,8 @@ function openDetails(event) {
     document.getElementById('application-link').href = formUrl;
   } else frame.removeAttribute('src');
   const attendanceButton = document.querySelector('#details .primary');
-  const monthDistance = (event.year - today.year) * 12 + event.month - today.month;
+  const start = calendarStartMonth(schedule);
+  const monthDistance = (event.year - start.getFullYear()) * 12 + event.month - start.getMonth();
   attendanceButton.hidden = event.registration !== '出欠回答' || monthDistance < 0 || monthDistance > 2 || event.date < `${today.year}-${String(today.month + 1).padStart(2, '0')}-${String(today.day).padStart(2, '0')}`;
   const rosterButton = document.getElementById('detail-roster-open');
   rosterButton.hidden = attendanceButton.hidden;
@@ -144,6 +163,12 @@ function agendaRow(event) {
 }
 
 function render() {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(now).split('-').map(Number);
+  Object.assign(today, { year: parts[0], month: parts[1] - 1, day: parts[2] });
+  const activeSchedule = scheduleView === 'clubs' ? clubSchedule : schedule;
+  base = calendarStartMonth(activeSchedule, now);
+  scheduleCalendarDisplayRefresh(activeSchedule, now);
   const first = new Date(base.getFullYear(), base.getMonth() + offset, 1);
   const last = new Date(base.getFullYear(), base.getMonth() + offset + 2, 1);
   document.getElementById('period').textContent = first.getFullYear() === last.getFullYear()
@@ -227,3 +252,5 @@ document.querySelectorAll('[data-filter]').forEach(button => button.addEventList
 }));
 document.querySelector('#details .close').addEventListener('click', () => document.getElementById('details').close());
 render();
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
