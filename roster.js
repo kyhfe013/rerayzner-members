@@ -58,17 +58,7 @@ function renderRoster() {
   table.append(body);
 }
 
-async function loadRoster() {
-  if (rosterLoading) return;
-  rosterLoading = true;
-  document.getElementById('roster-reload').disabled = true;
-  rosterStatus.textContent = '出欠一覧を確認しています…';
-  try {
-    if (!attendanceToken) attendanceToken = getAttendanceToken();
-    const data = await attendanceRequest({ operation: 'list', token: attendanceToken });
-    if (!Array.isArray(data.roster) || data.roster.some(person => typeof person.name !== 'string' || typeof person.self !== 'boolean' || !person.answers)) {
-      throw new Error('一覧を確認できませんでした。もう一度更新してください。');
-    }
+function applyRosterData(data) {
     rosterData = data;
     rosterFilter.replaceChildren(element('option', '', 'すべて'));
     rosterFilter.firstChild.value = '';
@@ -85,10 +75,24 @@ async function loadRoster() {
       rosterFilter.value = 'selected-event';
     }
     renderRoster();
+}
+
+async function loadRoster() {
+  if (rosterLoading) return;
+  rosterLoading = true;
+  document.getElementById('roster-reload').disabled = true;
+  rosterStatus.textContent = rosterData ? '前回取得した一覧を表示しています。最新の回答を確認中…' : '出欠一覧を確認しています…';
+  try {
+    if (!attendanceToken) attendanceToken = getAttendanceToken();
+    const data = await attendanceRequest({ operation: 'list', token: attendanceToken });
+    if (!Array.isArray(data.roster) || data.roster.some(person => typeof person.name !== 'string' || typeof person.self !== 'boolean' || !person.answers)) {
+      throw new Error('一覧を確認できませんでした。もう一度更新してください。');
+    }
+    applyRosterData(data);
     rosterStatus.textContent = data.roster.length ? 'ご自身の名前を押すと回答を変更できます。' : 'まだ回答がありません。「自分の出欠を回答・編集」から入力できます。';
   } catch (error) {
-    document.getElementById('roster-table').replaceChildren();
-    rosterStatus.textContent = error.message;
+    if (!rosterData) document.getElementById('roster-table').replaceChildren();
+    rosterStatus.textContent = (rosterData ? '前回取得した一覧を表示しています。' : '') + error.message;
   } finally {
     rosterLoading = false;
     document.getElementById('roster-reload').disabled = false;
@@ -96,6 +100,8 @@ async function loadRoster() {
 }
 function openRoster(event = null) {
   rosterSelectedEvent = event;
+  if (rosterData) applyRosterData(rosterData);
+  else document.getElementById('roster-table').replaceChildren();
   rosterDialog.showModal();
   loadRoster();
 }
