@@ -5,6 +5,12 @@ const types = {
   special: { name: '特別講座', color: 'var(--special)', background: 'var(--special-bg)', ink: 'var(--special-ink)' },
   pilgrimage: { name: '霊格アップお詣り', color: 'var(--pilgrimage)', background: 'var(--pilgrimage-bg)', ink: 'var(--pilgrimage-ink)' }
 };
+const clubColors = {
+  JJ: { color: '#9674b8', background: '#f0e9f8', ink: '#60457d' },
+  SHUKYAKU: { color: '#23a9bb', background: '#e3f4f7', ink: '#176571' },
+  KIRAKIRA: { color: '#d579ac', background: '#faeaf3', ink: '#8c416c' },
+  MIRAI: { color: '#bc8b30', background: '#fff4d9', ink: '#7a591e' }
+};
 const typeByName = Object.fromEntries(Object.entries(types).map(([key, value]) => [value.name, key]));
 const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
 let base;
@@ -223,7 +229,7 @@ document.querySelectorAll('[data-schedule-view]').forEach(button => button.addEv
         return {
           ...event, year, month: month - 1, day,
           name: (event.cancelled ? '【中止】' : '') + names.get(event.clubId),
-          color: '#498065', background: '#eef7f1', ink: '#254a38'
+          ...(clubColors[event.clubId] || { color: '#498065', background: '#eef7f1', ink: '#254a38' })
         };
       });
       const changed = JSON.stringify(updated) !== JSON.stringify(clubSchedule);
